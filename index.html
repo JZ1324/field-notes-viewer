@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Field notes</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f5ed;color:#1b382c;margin:0;font:16px system-ui}main{max-width:1000px;margin:auto;padding:6vh 5vw}header,section,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}h1{font-size:clamp(30px,5vw,52px);letter-spacing:-.05em;margin:6px 0 24px}small,footer{color:#53695c;line-height:1.6}b{font-size:12px;letter-spacing:.13em}button,select{font:inherit;color:inherit;border:1px solid #cad4c8;background:white;border-radius:30px;padding:9px 15px;cursor:pointer}article,figure{background:#fff;border:1px solid #dfe4d9;border-radius:20px;padding:22px;margin:0}article{flex:1;min-width:135px}article:first-child{background:#174d38;color:#fff}strong{display:block;font-size:40px;letter-spacing:-.05em;margin-top:8px}figure{margin:18px 0}#bars{display:flex;align-items:end;height:210px;gap:6px;margin-top:25px;background:repeating-linear-gradient(to top,#ebeee9 0 1px,transparent 1px 25%)}.col{flex:1;text-align:center;font-size:12px;min-width:0}.bar{background:#54ad80;border-radius:6px 6px 0 0;min-height:2px;margin-top:5px}.col:last-child .bar{background:#e9ae30}#axis{display:flex;justify-content:space-between;font-size:12px;margin:8px 0 15px}footer{font-size:14px;margin-top:20px}#status{font-size:14px}#status:before{content:"● ";color:#54ad80}h3{margin:0}#total{font-weight:700}@media(max-width:550px){article{padding:16px;font-size:14px}figure{padding:15px}#bars{gap:2px}.col{font-size:10px}strong{font-size:34px}}
+</style>
+<main><header><b id="brand">FIELD NOTES</b><span id="status">Locked</span></header><h1 id="title">Open your private link</h1>
+<div id="panel" hidden><header><h3>Today in Melbourne</h3><button id="refresh">Refresh ↻</button></header><br>
+<section><article>New browsers<strong id="fresh"></strong></article><article>Returning browsers<strong id="back"></strong></article><article>Unique browsers<strong id="unique"></strong></article><article>Page views<strong id="views"></strong></article></section>
+<figure><div class="row"><h3>New browsers</h3><select aria-label="Chart period" id="period"><option>Today</option><option>Last 7 days</option><option>Last 30 days</option></select></div><div id="bars"></div><div id="axis"></div><small id="summary"></small></figure>
+<div id="total"></div><footer>Checks every minute. A new browser is counted on its first tracked visit. Clearing site data or switching devices can count someone again. Browsers that block local storage contribute only to page views. All times are Melbourne time.</footer></div></main>
+<script>
+const el=id=>document.getElementById(id), secret=location.hash.slice(1);
+const day=t=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Australia/Melbourne'}).format(t);
+const fmt=t=>new Date(t).toLocaleString('en-AU',{timeZone:'Australia/Melbourne',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+let data;
+function render(){
+ const now=Date.now(),today=day(now),d=data.days[today]||{n:0,u:0,v:0};
+ el('brand').textContent='🥔  GREG’S POTATOES';document.title=el('title').textContent='Website traffic';
+ el('panel').hidden=false;
+ for(const [id,v] of Object.entries({fresh:d.n,back:d.u-d.n,unique:d.u,views:d.v}))el(id).textContent=v.toLocaleString();
+ const mode=el('period').selectedIndex, count=[24,7,30][mode], dates=Array.from({length:count},(_,i)=>new Date(Date.parse(today)-(count-i-1)*86400000).toISOString().slice(0,10));
+ const values=dates.map((date,i)=>mode?data.days[date]?.n||0:d.h?.[i]||0),max=Math.max(...values,1);
+ el('bars').innerHTML=values.map((v,i)=>'<div class="col" title="'+(mode?dates[i]:i+':00')+' · '+v+'">'+(v||'')+'<div class="bar" style="height:'+v/max*180+'px"></div></div>').join('');
+ el('axis').innerHTML=(mode?[dates[0],today]:['12 am','6 am','Noon','6 pm','11 pm']).map(s=>'<span>'+s+'</span>').join('');
+ el('summary').textContent=values.reduce((x,y)=>x+y,0)+' new browsers this period · Tracking since '+fmt(data.start);
+ el('total').textContent=data.total+' first visits since launch of tracking · Last page view '+fmt(data.last);
+}
+async function update(){
+ if(!/^[a-f0-9]{64}$/.test(secret))return;
+ el('status').textContent='Checking…';
+ try{
+ const r=await fetch('https://ddejzteksri20u19.public.blob.vercel-storage.com/field-v1.bin?t='+Date.now(),{cache:'no-store',credentials:'omit'});
+ if(!r.ok)throw Error();
+ const bytes=new Uint8Array(await r.arrayBuffer()), key=await crypto.subtle.importKey('raw',Uint8Array.from(secret.match(/../g),x=>parseInt(x,16)),'AES-GCM',false,['decrypt']);
+ data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12))));
+ render();el('status').textContent='Checked '+fmt(Date.now());
+ }catch{el('status').textContent='Update failed · Check connection or link'}
+}
+el('period').onchange=render;el('refresh').onclick=update;update();setInterval(()=>{if(!document.hidden)update()},60000);
+</script></html>
